@@ -1,0 +1,2693 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Idea Board - Lavagna Digitale</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        #root {
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* Animazioni personalizzate */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- React, ReactDOM and Babel -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- html2canvas and jsPDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <script type="text/babel">
+        const { useState, useRef, useLayoutEffect, forwardRef, useCallback, useEffect, useMemo } = React;
+
+        // ============= UTILS - UUID Generator (Browser Compatible) =============
+        const generateUUID = () => {
+            if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+                return crypto.randomUUID();
+            }
+            // Fallback per browser che non supportano crypto.randomUUID()
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                const r = Math.random() * 16 | 0;
+                const v = c === 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        };
+
+        // ============= ICONS =============
+        const Icons = {
+            Gallery: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="7" height="7"></rect>
+                    <rect x="14" y="3" width="7" height="7"></rect>
+                    <rect x="14" y="14" width="7" height="7"></rect>
+                    <rect x="3" y="14" width="7" height="7"></rect>
+                </svg>
+            ),
+            Pen: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 19l7-7 3 3-7 7-3-3z"></path>
+                    <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
+                    <path d="M2 2l7.586 7.586"></path>
+                    <circle cx="11" cy="11" r="2"></circle>
+                </svg>
+            ),
+            Highlighter: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m9 11-6 6v3h9l3-3"></path>
+                    <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path>
+                </svg>
+            ),
+            Eraser: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"></path>
+                    <path d="M22 21H7"></path>
+                    <path d="m5 11 9 9"></path>
+                </svg>
+            ),
+            Text: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="4 7 4 4 20 4 20 7"></polyline>
+                    <line x1="9" y1="20" x2="15" y2="20"></line>
+                    <line x1="12" y1="4" x2="12" y2="20"></line>
+                </svg>
+            ),
+            ZoomIn: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    <line x1="11" y1="8" x2="11" y2="14"></line>
+                    <line x1="8" y1="11" x2="14" y2="11"></line>
+                </svg>
+            ),
+            ZoomOut: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    <line x1="8" y1="11" x2="14" y2="11"></line>
+                </svg>
+            ),
+            Clear: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    <line x1="10" y1="11" x2="10" y2="17"></line>
+                    <line x1="14" y1="11" x2="14" y2="17"></line>
+                </svg>
+            ),
+            Save: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                    <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                    <polyline points="7 3 7 8 15 8"></polyline>
+                </svg>
+            ),
+            PDF: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <polyline points="10 9 9 9 8 9"></polyline>
+                </svg>
+            ),
+            Word: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="9" y1="13" x2="9" y2="18"></line>
+                    <line x1="15" y1="13" x2="15" y2="18"></line>
+                    <polyline points="9 13 7 18 9 16 11 18 9 13"></polyline>
+                    <polyline points="15 13 13 18 15 16 17 18 15 13"></polyline>
+                </svg>
+            ),
+            JPG: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+            ),
+            Folder: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                </svg>
+            ),
+            Edit: () => (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                </svg>
+            ),
+            Delete: () => (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+            ),
+            Back: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="19" y1="12" x2="5" y2="12"></line>
+                    <polyline points="12 19 5 12 12 5"></polyline>
+                </svg>
+            ),
+            Search: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+            ),
+            Plus: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+            ),
+            Select: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"></path>
+                    <path d="M13 13l6 6"></path>
+                </svg>
+            ),
+            Image: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+            ),
+            Arrow: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                    <polyline points="12 5 19 12 12 19"></polyline>
+                </svg>
+            ),
+            Shapes: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="7" height="7"></rect>
+                    <circle cx="17" cy="7" r="4"></circle>
+                    <path d="M12 17l-4 4 4 0 4 -4z"></path>
+                </svg>
+            ),
+            Undo: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 7v6h6"></path>
+                    <path d="M21 17a9 9 0 00-9-9 9 9 0 00-6 2.3L3 13"></path>
+                </svg>
+            ),
+            Redo: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 7v6h-6"></path>
+                    <path d="M3 17a9 9 0 019-9 9 9 0 016 2.3l3 2.7"></path>
+                </svg>
+            ),
+            Frame: () => (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="3" y1="9" x2="21" y2="9"></line>
+                    <line x1="3" y1="15" x2="21" y2="15"></line>
+                    <line x1="9" y1="3" x2="9" y2="21"></line>
+                    <line x1="15" y1="3" x2="15" y2="21"></line>
+                </svg>
+            ),
+        };
+
+        // ============= UTILS - pathUtils =============
+        function catmullRom2bezier(p0, p1, p2, p3) {
+            const tension = 0.5;
+            const b1 = {
+                x: p1.x + (p2.x - p0.x) / 6 * tension,
+                y: p1.y + (p2.y - p0.y) / 6 * tension
+            };
+            const b2 = {
+                x: p2.x - (p3.x - p1.x) / 6 * tension,
+                y: p2.y - (p3.y - p1.y) / 6 * tension
+            };
+            return [b1, b2];
+        }
+
+        function drawSmoothPath(ctx, points) {
+            if (points.length < 2) {
+                if (points.length === 1) {
+                    ctx.beginPath();
+                    ctx.arc(points[0].x, points[0].y, ctx.lineWidth / 2, 0, 2 * Math.PI);
+                    ctx.fill();
+                    ctx.closePath();
+                }
+                return;
+            }
+
+            ctx.beginPath();
+            ctx.moveTo(points[0].x, points[0].y);
+
+            for (let i = 0; i < points.length - 1; i++) {
+                const p0 = i > 0 ? points[i - 1] : points[i];
+                const p1 = points[i];
+                const p2 = points[i + 1];
+                const p3 = i < points.length - 2 ? points[i + 2] : p2;
+
+                const [b1, b2] = catmullRom2bezier(p0, p1, p2, p3);
+
+                ctx.bezierCurveTo(b1.x, b1.y, b2.x, b2.y, p2.x, p2.y);
+            }
+
+            ctx.stroke();
+            ctx.closePath();
+        }
+
+        // ============= UTILS - db =============
+        const DB_NAME = 'IdeaBoardDB';
+        const DB_VERSION = 2;
+        const BOARDS_STORE_NAME = 'boards';
+        const FOLDERS_STORE_NAME = 'folders';
+
+        let db;
+
+        const openDb = () => {
+            return new Promise((resolve, reject) => {
+                if (db) return resolve(db);
+
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+                request.onerror = () => reject(request.error);
+                request.onsuccess = (event) => {
+                    db = event.target.result;
+                    resolve(db);
+                };
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+                    if (!db.objectStoreNames.contains(BOARDS_STORE_NAME)) {
+                        const boardStore = db.createObjectStore(BOARDS_STORE_NAME, { keyPath: 'id' });
+                        boardStore.createIndex('folderId', 'folderId', { unique: false });
+                    }
+                    if (!db.objectStoreNames.contains(FOLDERS_STORE_NAME)) {
+                        db.createObjectStore(FOLDERS_STORE_NAME, { keyPath: 'id' });
+                    }
+                };
+            });
+        };
+
+        const getStore = (storeName, mode) => {
+            const transaction = db.transaction(storeName, mode);
+            return transaction.objectStore(storeName);
+        };
+
+        const saveBoard = async (board) => {
+            await openDb();
+            return new Promise((resolve, reject) => {
+                const request = getStore(BOARDS_STORE_NAME, 'readwrite').put(board);
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const getAllBoards = async () => {
+            await openDb();
+            return new Promise((resolve, reject) => {
+                const request = getStore(BOARDS_STORE_NAME, 'readonly').getAll();
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const deleteBoard = async (id) => {
+            await openDb();
+            return new Promise((resolve, reject) => {
+                const request = getStore(BOARDS_STORE_NAME, 'readwrite').delete(id);
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const assignBoardToFolder = async (boardId, folderId) => {
+            await openDb();
+            const store = getStore(BOARDS_STORE_NAME, 'readwrite');
+            const getRequest = store.get(boardId);
+            return new Promise((resolve, reject) => {
+                getRequest.onsuccess = () => {
+                    const board = getRequest.result;
+                    if (board) {
+                        board.folderId = folderId;
+                        const putRequest = store.put(board);
+                        putRequest.onsuccess = () => resolve();
+                        putRequest.onerror = () => reject(putRequest.error);
+                    } else {
+                        reject('Board not found');
+                    }
+                };
+                getRequest.onerror = () => reject(getRequest.error);
+            });
+        };
+
+        const saveFolder = async (folder) => {
+            await openDb();
+            return new Promise((resolve, reject) => {
+                const request = getStore(FOLDERS_STORE_NAME, 'readwrite').put(folder);
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const getAllFolders = async () => {
+            await openDb();
+            return new Promise((resolve, reject) => {
+                const request = getStore(FOLDERS_STORE_NAME, 'readonly').getAll();
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const renameFolder = async (folderId, newName) => {
+            await openDb();
+            const store = getStore(FOLDERS_STORE_NAME, 'readwrite');
+            const getRequest = store.get(folderId);
+            return new Promise((resolve, reject) => {
+                getRequest.onsuccess = () => {
+                    const folder = getRequest.result;
+                    if (folder) {
+                        folder.name = newName;
+                        const putRequest = store.put(folder);
+                        putRequest.onsuccess = () => resolve();
+                        putRequest.onerror = () => reject(putRequest.error);
+                    } else {
+                        reject('Folder not found');
+                    }
+                };
+                getRequest.onerror = () => reject(getRequest.error);
+            });
+        };
+
+        const deleteFolder = async (folderId) => {
+            await openDb();
+            return new Promise((resolve, reject) => {
+                // Create a single transaction for both stores
+                const transaction = db.transaction([BOARDS_STORE_NAME, FOLDERS_STORE_NAME], 'readwrite');
+                const boardStore = transaction.objectStore(BOARDS_STORE_NAME);
+                const folderStore = transaction.objectStore(FOLDERS_STORE_NAME);
+                const index = boardStore.index('folderId');
+
+                const boardsInFolderReq = index.getAll(folderId);
+                boardsInFolderReq.onsuccess = () => {
+                    const boardsToUpdate = boardsInFolderReq.result;
+
+                    // Update all boards to remove the folderId
+                    boardsToUpdate.forEach(board => {
+                        delete board.folderId;
+                        boardStore.put(board);
+                    });
+
+                    // Delete the folder
+                    folderStore.delete(folderId);
+                };
+                boardsInFolderReq.onerror = () => reject(boardsInFolderReq.error);
+
+                // Handle transaction completion
+                transaction.oncomplete = () => resolve();
+                transaction.onerror = () => reject(transaction.error);
+            });
+        };
+
+        // ============= HOOKS - useDraw =============
+        const useDraw = () => {
+            const [isDrawing, setIsDrawing] = useState(false);
+
+            const startDrawing = useCallback(() => {
+                setIsDrawing(true);
+            }, []);
+
+            const stopDrawing = useCallback(() => {
+                setIsDrawing(false);
+            }, []);
+
+            return { startDrawing, stopDrawing, isDrawing };
+        };
+
+        // ============= COMPONENTS - Toolbar =============
+        const Toolbar = ({
+            tool, onToolChange,
+            color, onColorChange,
+            strokeWidth, onStrokeWidthChange,
+            backgroundStyle, onBackgroundStyleChange,
+            onClear,
+            onZoomIn, onZoomOut, zoom,
+            onSave, onExportPDF, onExportWord, onExportJPG, onOpenGallery,
+            boardName, onBoardNameChange,
+            onUndo, onRedo, canUndo, canRedo,
+            arrowType, onArrowTypeChange,
+            shapeType, onShapeTypeChange,
+            fillShape, onFillShapeChange,
+            showExportArea, onShowExportAreaChange,
+            orientation, onOrientationChange,
+        }) => {
+            const styles = {
+                toolbar: {
+                    display: 'flex',
+                    alignItems: 'center',
+                    padding: '8px 12px',
+                    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                    boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
+                    flexWrap: 'nowrap',
+                    gap: '8px',
+                    overflowX: 'auto',
+                },
+                group: {
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 8px',
+                    background: 'rgba(255,255,255,0.15)',
+                    borderRadius: '8px',
+                    backdropFilter: 'blur(10px)',
+                },
+                button: {
+                    padding: '6px 8px',
+                    cursor: 'pointer',
+                    border: '2px solid transparent',
+                    borderRadius: '6px',
+                    background: 'rgba(255,255,255,0.1)',
+                    color: 'white',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'all 0.3s ease',
+                    backdropFilter: 'blur(10px)',
+                },
+                activeButton: {
+                    background: 'rgba(255,255,255,0.3)',
+                    borderColor: 'white',
+                    transform: 'scale(1.05)',
+                    boxShadow: '0 4px 12px rgba(255,255,255,0.3)',
+                },
+                input: {
+                    padding: '6px 8px',
+                    border: '2px solid rgba(255,255,255,0.3)',
+                    borderRadius: '6px',
+                    background: 'rgba(255,255,255,0.95)',
+                    fontSize: '12px',
+                    transition: 'all 0.3s ease',
+                    outline: 'none',
+                },
+                colorInput: {
+                    width: '32px',
+                    height: '32px',
+                    border: '2px solid white',
+                    borderRadius: '50%',
+                    padding: '3px',
+                    background: 'white',
+                    cursor: 'pointer',
+                    transition: 'all 0.3s ease',
+                },
+                label: {
+                    color: 'white',
+                    fontSize: '11px',
+                    fontWeight: '600',
+                    textShadow: '0 2px 4px rgba(0,0,0,0.2)',
+                    whiteSpace: 'nowrap',
+                },
+                zoomDisplay: {
+                    color: 'white',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    minWidth: '45px',
+                    textAlign: 'center',
+                    textShadow: '0 2px 4px rgba(0,0,0,0.2)',
+                },
+            };
+
+            return (
+                <div style={styles.toolbar}>
+                    <div style={styles.group}>
+                        <button
+                            onClick={onOpenGallery}
+                            style={styles.button}
+                            onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.1)'}
+                            onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                            title="Galleria"
+                        >
+                            <Icons.Gallery />
+                        </button>
+                    </div>
+
+                    <div style={styles.group}>
+                        <input
+                            type="text"
+                            value={boardName}
+                            onChange={(e) => onBoardNameChange(e.target.value)}
+                            style={{...styles.input, fontWeight: 'bold', minWidth: '120px', width: '120px'}}
+                            placeholder="Nome lavagna..."
+                        />
+                    </div>
+
+                    <div style={styles.group}>
+                        <button
+                            onClick={() => onToolChange('select')}
+                            style={{...styles.button, ...(tool === 'select' ? styles.activeButton : {})}}
+                            onMouseEnter={(e) => tool !== 'select' && (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
+                            onMouseLeave={(e) => tool !== 'select' && (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            title="Seleziona e Sposta"
+                        >
+                            <Icons.Select />
+                        </button>
+                        <button
+                            onClick={() => onToolChange('pen')}
+                            style={{...styles.button, ...(tool === 'pen' ? styles.activeButton : {})}}
+                            onMouseEnter={(e) => tool !== 'pen' && (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
+                            onMouseLeave={(e) => tool !== 'pen' && (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            title="Penna"
+                        >
+                            <Icons.Pen />
+                        </button>
+                        <button
+                            onClick={() => onToolChange('highlighter')}
+                            style={{...styles.button, ...(tool === 'highlighter' ? styles.activeButton : {})}}
+                            onMouseEnter={(e) => tool !== 'highlighter' && (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
+                            onMouseLeave={(e) => tool !== 'highlighter' && (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            title="Evidenziatore"
+                        >
+                            <Icons.Highlighter />
+                        </button>
+                        <button
+                            onClick={() => onToolChange('eraser')}
+                            style={{...styles.button, ...(tool === 'eraser' ? styles.activeButton : {})}}
+                            onMouseEnter={(e) => tool !== 'eraser' && (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
+                            onMouseLeave={(e) => tool !== 'eraser' && (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            title="Gomma"
+                        >
+                            <Icons.Eraser />
+                        </button>
+                        <button
+                            onClick={() => onToolChange('text')}
+                            style={{...styles.button, ...(tool === 'text' ? styles.activeButton : {})}}
+                            onMouseEnter={(e) => tool !== 'text' && (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
+                            onMouseLeave={(e) => tool !== 'text' && (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            title="Testo"
+                        >
+                            <Icons.Text />
+                        </button>
+                        <button
+                            onClick={() => onToolChange('image')}
+                            style={{...styles.button, ...(tool === 'image' ? styles.activeButton : {})}}
+                            onMouseEnter={(e) => tool !== 'image' && (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
+                            onMouseLeave={(e) => tool !== 'image' && (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            title="Carica Immagine"
+                        >
+                            <Icons.Image />
+                        </button>
+                        <button
+                            onClick={() => onToolChange('arrow')}
+                            style={{...styles.button, ...(tool === 'arrow' ? styles.activeButton : {})}}
+                            onMouseEnter={(e) => tool !== 'arrow' && (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
+                            onMouseLeave={(e) => tool !== 'arrow' && (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            title="Linee e Frecce"
+                        >
+                            <Icons.Arrow />
+                        </button>
+                        <button
+                            onClick={() => onToolChange('shapes')}
+                            style={{...styles.button, ...(tool === 'shapes' ? styles.activeButton : {})}}
+                            onMouseEnter={(e) => tool !== 'shapes' && (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
+                            onMouseLeave={(e) => tool !== 'shapes' && (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            title="Figure Geometriche"
+                        >
+                            <Icons.Shapes />
+                        </button>
+                    </div>
+
+                    <div style={styles.group}>
+                        <button
+                            onClick={onUndo}
+                            disabled={!canUndo}
+                            style={{...styles.button, opacity: canUndo ? 1 : 0.4, cursor: canUndo ? 'pointer' : 'not-allowed'}}
+                            onMouseEnter={(e) => canUndo && (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
+                            onMouseLeave={(e) => canUndo && (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            title="Annulla (Ctrl+Z)"
+                        >
+                            <Icons.Undo />
+                        </button>
+                        <button
+                            onClick={onRedo}
+                            disabled={!canRedo}
+                            style={{...styles.button, opacity: canRedo ? 1 : 0.4, cursor: canRedo ? 'pointer' : 'not-allowed'}}
+                            onMouseEnter={(e) => canRedo && (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
+                            onMouseLeave={(e) => canRedo && (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            title="Ripristina (Ctrl+Y)"
+                        >
+                            <Icons.Redo />
+                        </button>
+                    </div>
+
+                    <div style={styles.group}>
+                        <input
+                            type="color"
+                            value={color}
+                            onChange={(e) => onColorChange(e.target.value)}
+                            style={styles.colorInput}
+                            title="Colore"
+                            onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.1)'}
+                            onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                        />
+                        <input
+                            type="range"
+                            min="1"
+                            max="50"
+                            value={strokeWidth}
+                            onChange={(e) => onStrokeWidthChange(Number(e.target.value))}
+                            title="Dimensione tratto"
+                            style={{accentColor: '#fff', width: '60px'}}
+                        />
+                        <span style={styles.label}>{strokeWidth}px</span>
+                    </div>
+
+                    <div style={styles.group}>
+                        <select
+                            value={backgroundStyle}
+                            onChange={(e) => onBackgroundStyleChange(e.target.value)}
+                            style={{...styles.input, cursor: 'pointer'}}
+                        >
+                            <option value="none">Sfondo</option>
+                            <option value="grid">Griglia</option>
+                            <option value="lines">Linee</option>
+                        </select>
+                    </div>
+
+                    {tool === 'arrow' && (
+                        <div style={styles.group}>
+                            <select
+                                value={arrowType}
+                                onChange={(e) => onArrowTypeChange(e.target.value)}
+                                style={{...styles.input, cursor: 'pointer'}}
+                            >
+                                <option value="line">Linea</option>
+                                <option value="arrow">Freccia</option>
+                                <option value="double-arrow">Freccia Doppia</option>
+                            </select>
+                        </div>
+                    )}
+
+                    {tool === 'shapes' && (
+                        <div style={styles.group}>
+                            <select
+                                value={shapeType}
+                                onChange={(e) => onShapeTypeChange(e.target.value)}
+                                style={{...styles.input, cursor: 'pointer'}}
+                            >
+                                <option value="rectangle">Rettangolo</option>
+                                <option value="circle">Cerchio</option>
+                                <option value="triangle">Triangolo</option>
+                            </select>
+                            <label style={{...styles.label, display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer'}}>
+                                <input
+                                    type="checkbox"
+                                    checked={fillShape}
+                                    onChange={(e) => onFillShapeChange(e.target.checked)}
+                                    style={{cursor: 'pointer'}}
+                                />
+                                Riempimento
+                            </label>
+                        </div>
+                    )}
+
+                    <div style={styles.group}>
+                        <button
+                            onClick={onZoomOut}
+                            style={styles.button}
+                            onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.2)'}
+                            onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
+                            title="Riduci zoom"
+                        >
+                            <Icons.ZoomOut />
+                        </button>
+                        <span style={styles.zoomDisplay}>{Math.round(zoom * 100)}%</span>
+                        <button
+                            onClick={onZoomIn}
+                            style={styles.button}
+                            onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.2)'}
+                            onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
+                            title="Aumenta zoom"
+                        >
+                            <Icons.ZoomIn />
+                        </button>
+                    </div>
+
+                    <div style={styles.group}>
+                        <button
+                            onClick={() => onShowExportAreaChange(!showExportArea)}
+                            style={{...styles.button, ...(showExportArea ? styles.activeButton : {})}}
+                            onMouseEnter={(e) => !showExportArea && (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
+                            onMouseLeave={(e) => !showExportArea && (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            title="Mostra/Nascondi Area A4"
+                        >
+                            <Icons.Frame />
+                        </button>
+                    </div>
+
+                    {showExportArea && (
+                        <div style={styles.group}>
+                            <select
+                                value={orientation}
+                                onChange={(e) => onOrientationChange(e.target.value)}
+                                style={{...styles.input, cursor: 'pointer'}}
+                            >
+                                <option value="portrait">Verticale</option>
+                                <option value="landscape">Orizzontale</option>
+                            </select>
+                        </div>
+                    )}
+
+                    <div style={{ ...styles.group, marginLeft: 'auto' }}>
+                        <button
+                            onClick={onClear}
+                            style={styles.button}
+                            onMouseEnter={(e) => {
+                                e.currentTarget.style.background = 'rgba(255,100,100,0.3)';
+                                e.currentTarget.style.transform = 'scale(1.05)';
+                            }}
+                            onMouseLeave={(e) => {
+                                e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
+                                e.currentTarget.style.transform = 'scale(1)';
+                            }}
+                            title="Pulisci lavagna"
+                        >
+                            <Icons.Clear />
+                        </button>
+                        <button
+                            onClick={onSave}
+                            style={styles.button}
+                            onMouseEnter={(e) => {
+                                e.currentTarget.style.background = 'rgba(100,255,100,0.3)';
+                                e.currentTarget.style.transform = 'scale(1.05)';
+                            }}
+                            onMouseLeave={(e) => {
+                                e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
+                                e.currentTarget.style.transform = 'scale(1)';
+                            }}
+                            title="Salva lavagna"
+                        >
+                            <Icons.Save />
+                        </button>
+                        <button
+                            onClick={onExportPDF}
+                            style={styles.button}
+                            onMouseEnter={(e) => {
+                                e.currentTarget.style.background = 'rgba(100,150,255,0.3)';
+                                e.currentTarget.style.transform = 'scale(1.05)';
+                            }}
+                            onMouseLeave={(e) => {
+                                e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
+                                e.currentTarget.style.transform = 'scale(1)';
+                            }}
+                            title="Esporta PDF"
+                        >
+                            <Icons.PDF />
+                        </button>
+                        <button
+                            onClick={onExportWord}
+                            style={styles.button}
+                            onMouseEnter={(e) => {
+                                e.currentTarget.style.background = 'rgba(100,150,255,0.3)';
+                                e.currentTarget.style.transform = 'scale(1.05)';
+                            }}
+                            onMouseLeave={(e) => {
+                                e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
+                                e.currentTarget.style.transform = 'scale(1)';
+                            }}
+                            title="Esporta Word"
+                        >
+                            <Icons.Word />
+                        </button>
+                        <button
+                            onClick={onExportJPG}
+                            style={styles.button}
+                            onMouseEnter={(e) => {
+                                e.currentTarget.style.background = 'rgba(100,150,255,0.3)';
+                                e.currentTarget.style.transform = 'scale(1.05)';
+                            }}
+                            onMouseLeave={(e) => {
+                                e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
+                                e.currentTarget.style.transform = 'scale(1)';
+                            }}
+                            title="Esporta JPG"
+                        >
+                            <Icons.JPG />
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // ============= COMPONENTS - Board =============
+        const Board = forwardRef(({
+            tool,
+            color,
+            strokeWidth,
+            elements,
+            onElementsChange,
+            backgroundStyle,
+            zoom,
+            arrowType,
+            shapeType,
+            fillShape,
+            showExportArea,
+            orientation
+        }, ref) => {
+            const canvasRef = useRef(null);
+            const fileInputRef = useRef(null);
+            const { isDrawing, startDrawing, stopDrawing } = useDraw();
+            const [activeTextArea, setActiveTextArea] = useState(null);
+            const [pendingImage, setPendingImage] = useState(null);
+            const [selectedElement, setSelectedElement] = useState(null);
+            const [isDragging, setIsDragging] = useState(false);
+            const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+            const [isResizing, setIsResizing] = useState(false);
+            const [resizeHandle, setResizeHandle] = useState(null);
+            const [arrowStart, setArrowStart] = useState(null);
+            const [shapeStart, setShapeStart] = useState(null);
+            const [tempElement, setTempElement] = useState(null);
+            const [hoveredHandle, setHoveredHandle] = useState(null);
+
+            const getCanvasPosition = (e) => {
+                const canvas = canvasRef.current;
+                if (!canvas) return { x: 0, y: 0 };
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return {
+                    x: (clientX - rect.left) / zoom,
+                    y: (clientY - rect.top) / zoom
+                };
+            };
+
+            const isPointInElement = (point, element) => {
+                if (element.type === 'text') {
+                    const canvas = canvasRef.current;
+                    const ctx = canvas.getContext('2d');
+                    ctx.font = `${element.fontSize}px sans-serif`;
+                    const textWidth = ctx.measureText(element.text).width;
+                    const textHeight = element.fontSize * 1.2;
+                    return point.x >= element.x && point.x <= element.x + Math.max(textWidth, element.width) &&
+                           point.y >= element.y && point.y <= element.y + Math.max(textHeight, element.height);
+                } else if (element.type === 'image') {
+                    return point.x >= element.x && point.x <= element.x + element.width &&
+                           point.y >= element.y && point.y <= element.y + element.height;
+                }
+                return false;
+            };
+
+            const findElementAtPosition = (pos) => {
+                // Cerca dall'ultimo al primo per dare priorità agli elementi più recenti
+                for (let i = elements.length - 1; i >= 0; i--) {
+                    const element = elements[i];
+                    if ((element.type === 'text' || element.type === 'image') && isPointInElement(pos, element)) {
+                        return element;
+                    }
+                }
+                return null;
+            };
+
+            const getResizeHandle = (pos, element) => {
+                if (!element || element.type !== 'image') return null;
+
+                const handleSize = 10 / zoom; // Dimensione della maniglia
+                const handles = {
+                    'nw': { x: element.x, y: element.y },
+                    'ne': { x: element.x + element.width, y: element.y },
+                    'sw': { x: element.x, y: element.y + element.height },
+                    'se': { x: element.x + element.width, y: element.y + element.height },
+                    'n': { x: element.x + element.width / 2, y: element.y },
+                    's': { x: element.x + element.width / 2, y: element.y + element.height },
+                    'w': { x: element.x, y: element.y + element.height / 2 },
+                    'e': { x: element.x + element.width, y: element.y + element.height / 2 },
+                };
+
+                for (const [handle, handlePos] of Object.entries(handles)) {
+                    if (Math.abs(pos.x - handlePos.x) <= handleSize &&
+                        Math.abs(pos.y - handlePos.y) <= handleSize) {
+                        return handle;
+                    }
+                }
+                return null;
+            };
+
+            const handleImageUpload = (e) => {
+                const file = e.target.files[0];
+                if (file && file.type.startsWith('image/')) {
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            setPendingImage({
+                                src: event.target.result,
+                                width: img.width,
+                                height: img.height
+                            });
+                        };
+                        img.src = event.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                }
+                // Reset del file input
+                e.target.value = '';
+            };
+
+            const handlePointerDown = (e) => {
+                // Non fare nulla se clicco sulla textarea
+                if (e.target.tagName === 'TEXTAREA') {
+                    return;
+                }
+
+                const pos = getCanvasPosition(e);
+
+                if (tool === 'select') {
+                    // Prima controlla se stiamo cliccando su una maniglia di ridimensionamento
+                    if (selectedElement) {
+                        const handle = getResizeHandle(pos, selectedElement);
+                        if (handle) {
+                            setIsResizing(true);
+                            setResizeHandle(handle);
+                            return;
+                        }
+                    }
+
+                    // Altrimenti cerca un elemento da selezionare
+                    const element = findElementAtPosition(pos);
+                    if (element) {
+                        setSelectedElement(element);
+                        setIsDragging(true);
+                        setDragOffset({
+                            x: pos.x - element.x,
+                            y: pos.y - element.y
+                        });
+                    } else {
+                        setSelectedElement(null);
+                    }
+                } else if (tool === 'pen' || tool === 'highlighter' || tool === 'eraser') {
+                    // Se c'è una textarea attiva, chiudila
+                    if (activeTextArea) {
+                        setActiveTextArea(null);
+                    }
+                    startDrawing();
+                    const newPath = {
+                        id: generateUUID(),
+                        type: 'path',
+                        points: [pos],
+                        color: tool === 'eraser' ? '#FFFFFF' : color,
+                        strokeWidth: strokeWidth,
+                        tool: tool,
+                    };
+                    onElementsChange(prev => [...prev, newPath]);
+                } else if (tool === 'text') {
+                    // Crea sempre una nuova textarea quando clicco con lo strumento testo
+                    const newTextElement = {
+                        id: generateUUID(),
+                        type: 'text',
+                        x: pos.x,
+                        y: pos.y,
+                        text: '',
+                        color: color,
+                        fontSize: 20,
+                        width: 200,
+                        height: 40,
+                    };
+                    console.log('Creando nuovo elemento di testo:', newTextElement);
+                    onElementsChange(prev => [...prev, newTextElement]);
+                    // Usa setTimeout per permettere al blur della vecchia textarea di completarsi
+                    setTimeout(() => {
+                        console.log('Attivando textarea:', newTextElement.id);
+                        setActiveTextArea(newTextElement);
+                    }, 10);
+                } else if (tool === 'image' && pendingImage) {
+                    // Posiziona l'immagine sulla lavagna
+                    const maxWidth = 400;
+                    const maxHeight = 400;
+                    let width = pendingImage.width;
+                    let height = pendingImage.height;
+
+                    // Ridimensiona se troppo grande
+                    if (width > maxWidth || height > maxHeight) {
+                        const ratio = Math.min(maxWidth / width, maxHeight / height);
+                        width = width * ratio;
+                        height = height * ratio;
+                    }
+
+                    const newImageElement = {
+                        id: generateUUID(),
+                        type: 'image',
+                        x: pos.x,
+                        y: pos.y,
+                        width: width,
+                        height: height,
+                        src: pendingImage.src,
+                    };
+                    onElementsChange(prev => [...prev, newImageElement]);
+                    setPendingImage(null);
+                } else if (tool === 'arrow') {
+                    // Primo click: imposta il punto di inizio
+                    if (!arrowStart) {
+                        setArrowStart(pos);
+                    } else {
+                        // Secondo click: crea la freccia/linea
+                        const newArrow = {
+                            id: generateUUID(),
+                            type: 'arrow',
+                            start: arrowStart,
+                            end: pos,
+                            color: color,
+                            strokeWidth: strokeWidth,
+                            arrowType: arrowType,
+                        };
+                        onElementsChange(prev => [...prev, newArrow]);
+                        setArrowStart(null);
+                        setTempElement(null);
+                    }
+                } else if (tool === 'shapes') {
+                    // Primo click: imposta il punto di inizio
+                    if (!shapeStart) {
+                        setShapeStart(pos);
+                    } else {
+                        // Secondo click: crea la forma
+                        const newShape = {
+                            id: generateUUID(),
+                            type: 'shape',
+                            start: shapeStart,
+                            end: pos,
+                            color: color,
+                            strokeWidth: strokeWidth,
+                            shapeType: shapeType,
+                            fillShape: fillShape,
+                        };
+                        onElementsChange(prev => [...prev, newShape]);
+                        setShapeStart(null);
+                        setTempElement(null);
+                    }
+                }
+            };
+
+            const handlePointerMove = (e) => {
+                const pos = getCanvasPosition(e);
+
+                // Aggiorna il cursore quando si passa sopra una maniglia
+                if (tool === 'select' && selectedElement && !isResizing && !isDragging) {
+                    const handle = getResizeHandle(pos, selectedElement);
+                    setHoveredHandle(handle);
+                }
+
+                // Ridimensionamento immagine
+                if (tool === 'select' && isResizing && selectedElement && resizeHandle) {
+                    const minSize = 20;
+                    let newX = selectedElement.x;
+                    let newY = selectedElement.y;
+                    let newWidth = selectedElement.width;
+                    let newHeight = selectedElement.height;
+
+                    // Calcola nuove dimensioni in base alla maniglia
+                    if (resizeHandle.includes('e')) {
+                        newWidth = Math.max(minSize, pos.x - selectedElement.x);
+                    }
+                    if (resizeHandle.includes('w')) {
+                        const deltaX = pos.x - selectedElement.x;
+                        newWidth = Math.max(minSize, selectedElement.width - deltaX);
+                        if (newWidth > minSize) {
+                            newX = pos.x;
+                        }
+                    }
+                    if (resizeHandle.includes('s')) {
+                        newHeight = Math.max(minSize, pos.y - selectedElement.y);
+                    }
+                    if (resizeHandle.includes('n')) {
+                        const deltaY = pos.y - selectedElement.y;
+                        newHeight = Math.max(minSize, selectedElement.height - deltaY);
+                        if (newHeight > minSize) {
+                            newY = pos.y;
+                        }
+                    }
+
+                    onElementsChange(prevElements =>
+                        prevElements.map(el =>
+                            el.id === selectedElement.id
+                                ? { ...el, x: newX, y: newY, width: newWidth, height: newHeight }
+                                : el
+                        )
+                    );
+                    setSelectedElement(prev => ({ ...prev, x: newX, y: newY, width: newWidth, height: newHeight }));
+                    return;
+                }
+
+                if (tool === 'select' && isDragging && selectedElement) {
+                    const newX = pos.x - dragOffset.x;
+                    const newY = pos.y - dragOffset.y;
+                    onElementsChange(prevElements =>
+                        prevElements.map(el =>
+                            el.id === selectedElement.id
+                                ? { ...el, x: newX, y: newY }
+                                : el
+                        )
+                    );
+                    setSelectedElement(prev => ({ ...prev, x: newX, y: newY }));
+                    return;
+                }
+
+                // Anteprima freccia durante il movimento
+                if (tool === 'arrow' && arrowStart) {
+                    setTempElement({
+                        type: 'arrow',
+                        start: arrowStart,
+                        end: pos,
+                        color: color,
+                        strokeWidth: strokeWidth,
+                        arrowType: arrowType,
+                    });
+                    return;
+                }
+
+                // Anteprima forma durante il movimento
+                if (tool === 'shapes' && shapeStart) {
+                    setTempElement({
+                        type: 'shape',
+                        start: shapeStart,
+                        end: pos,
+                        color: color,
+                        strokeWidth: strokeWidth,
+                        shapeType: shapeType,
+                        fillShape: fillShape,
+                    });
+                    return;
+                }
+
+                if (!isDrawing || !(tool === 'pen' || tool === 'highlighter' || tool === 'eraser')) return;
+
+                onElementsChange(prevElements => {
+                    const newElements = [...prevElements];
+                    const lastElement = newElements[newElements.length - 1];
+                    if (lastElement && lastElement.type === 'path') {
+                        const updatedPath = { ...lastElement, points: [...lastElement.points, pos] };
+                        newElements[newElements.length - 1] = updatedPath;
+                    }
+                    return newElements;
+                });
+            };
+
+            const handlePointerUp = () => {
+                if (isDrawing) {
+                    stopDrawing();
+                }
+                if (isDragging) {
+                    setIsDragging(false);
+                }
+                if (isResizing) {
+                    setIsResizing(false);
+                    setResizeHandle(null);
+                }
+            };
+
+            const handleTextAreaBlur = (id, newText) => {
+                console.log('Blur su textarea:', id, 'Testo:', newText);
+                // Se il testo è vuoto, rimuovi l'elemento invece di aggiornarlo
+                if (!newText || newText.trim() === '') {
+                    console.log('Rimuovendo elemento vuoto:', id);
+                    onElementsChange(prev => prev.filter(el => el.id !== id));
+                } else {
+                    console.log('Salvando testo:', newText);
+                    onElementsChange(prev => prev.map(el => el.id === id && el.type === 'text' ? {...el, text: newText} : el));
+                }
+                setActiveTextArea(null);
+            };
+
+            useLayoutEffect(() => {
+                const canvas = canvasRef.current;
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return;
+
+                const container = canvas.parentElement;
+                if (container) {
+                    const { width, height } = container.getBoundingClientRect();
+                    canvas.width = width;
+                    canvas.height = height;
+                }
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.save();
+                ctx.scale(zoom, zoom);
+
+                elements.forEach(element => {
+                    if (element.type === 'path') {
+                        ctx.strokeStyle = element.color;
+                        ctx.lineWidth = element.strokeWidth;
+                        ctx.lineCap = 'round';
+                        ctx.lineJoin = 'round';
+
+                        if (element.tool === 'highlighter') {
+                            ctx.globalAlpha = 0.5;
+                            ctx.globalCompositeOperation = 'multiply';
+                        } else if (element.tool === 'eraser') {
+                            ctx.globalCompositeOperation = 'source-over';
+                        } else {
+                            ctx.globalCompositeOperation = 'source-over';
+                        }
+
+                        drawSmoothPath(ctx, element.points);
+                        ctx.globalAlpha = 1.0;
+                        ctx.globalCompositeOperation = 'source-over';
+
+                    } else if (element.type === 'text' && element.id !== activeTextArea?.id) {
+                        ctx.globalCompositeOperation = 'source-over';
+                        ctx.globalAlpha = 1.0;
+
+                        ctx.textBaseline = 'top';
+                        ctx.fillStyle = element.color;
+                        ctx.font = `${element.fontSize}px sans-serif`;
+                        ctx.fillText(element.text, element.x, element.y);
+                    } else if (element.type === 'image') {
+                        const img = new Image();
+                        img.src = element.src;
+                        if (img.complete) {
+                            ctx.drawImage(img, element.x, element.y, element.width, element.height);
+                        } else {
+                            img.onload = () => {
+                                ctx.drawImage(img, element.x, element.y, element.width, element.height);
+                            }
+                        }
+                    } else if (element.type === 'arrow') {
+                        ctx.strokeStyle = element.color;
+                        ctx.lineWidth = element.strokeWidth;
+                        ctx.lineCap = 'round';
+                        ctx.lineJoin = 'round';
+
+                        // Disegna la linea
+                        ctx.beginPath();
+                        ctx.moveTo(element.start.x, element.start.y);
+                        ctx.lineTo(element.end.x, element.end.y);
+                        ctx.stroke();
+
+                        // Disegna le punte delle frecce
+                        const drawArrowHead = (from, to) => {
+                            const angle = Math.atan2(to.y - from.y, to.x - from.x);
+                            const headLength = element.strokeWidth * 3;
+                            ctx.beginPath();
+                            ctx.moveTo(to.x, to.y);
+                            ctx.lineTo(
+                                to.x - headLength * Math.cos(angle - Math.PI / 6),
+                                to.y - headLength * Math.sin(angle - Math.PI / 6)
+                            );
+                            ctx.moveTo(to.x, to.y);
+                            ctx.lineTo(
+                                to.x - headLength * Math.cos(angle + Math.PI / 6),
+                                to.y - headLength * Math.sin(angle + Math.PI / 6)
+                            );
+                            ctx.stroke();
+                        };
+
+                        if (element.arrowType === 'arrow') {
+                            drawArrowHead(element.start, element.end);
+                        } else if (element.arrowType === 'double-arrow') {
+                            drawArrowHead(element.start, element.end);
+                            drawArrowHead(element.end, element.start);
+                        }
+                    } else if (element.type === 'shape') {
+                        ctx.strokeStyle = element.color;
+                        ctx.lineWidth = element.strokeWidth;
+                        ctx.lineCap = 'round';
+                        ctx.lineJoin = 'round';
+
+                        if (element.fillShape) {
+                            ctx.fillStyle = element.color;
+                        }
+
+                        const width = element.end.x - element.start.x;
+                        const height = element.end.y - element.start.y;
+
+                        ctx.beginPath();
+                        if (element.shapeType === 'rectangle') {
+                            ctx.rect(element.start.x, element.start.y, width, height);
+                        } else if (element.shapeType === 'circle') {
+                            const centerX = element.start.x + width / 2;
+                            const centerY = element.start.y + height / 2;
+                            const radius = Math.sqrt(width * width + height * height) / 2;
+                            ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+                        } else if (element.shapeType === 'triangle') {
+                            ctx.moveTo(element.start.x + width / 2, element.start.y);
+                            ctx.lineTo(element.end.x, element.end.y);
+                            ctx.lineTo(element.start.x, element.end.y);
+                            ctx.closePath();
+                        }
+
+                        if (element.fillShape) {
+                            ctx.globalAlpha = 0.3;
+                            ctx.fill();
+                            ctx.globalAlpha = 1.0;
+                        }
+                        ctx.stroke();
+                    }
+                });
+
+                // Disegna l'elemento temporaneo (anteprima)
+                if (tempElement) {
+                    if (tempElement.type === 'arrow') {
+                        ctx.strokeStyle = tempElement.color;
+                        ctx.lineWidth = tempElement.strokeWidth;
+                        ctx.lineCap = 'round';
+                        ctx.lineJoin = 'round';
+                        ctx.globalAlpha = 0.5;
+
+                        ctx.beginPath();
+                        ctx.moveTo(tempElement.start.x, tempElement.start.y);
+                        ctx.lineTo(tempElement.end.x, tempElement.end.y);
+                        ctx.stroke();
+
+                        const drawArrowHead = (from, to) => {
+                            const angle = Math.atan2(to.y - from.y, to.x - from.x);
+                            const headLength = tempElement.strokeWidth * 3;
+                            ctx.beginPath();
+                            ctx.moveTo(to.x, to.y);
+                            ctx.lineTo(
+                                to.x - headLength * Math.cos(angle - Math.PI / 6),
+                                to.y - headLength * Math.sin(angle - Math.PI / 6)
+                            );
+                            ctx.moveTo(to.x, to.y);
+                            ctx.lineTo(
+                                to.x - headLength * Math.cos(angle + Math.PI / 6),
+                                to.y - headLength * Math.sin(angle + Math.PI / 6)
+                            );
+                            ctx.stroke();
+                        };
+
+                        if (tempElement.arrowType === 'arrow') {
+                            drawArrowHead(tempElement.start, tempElement.end);
+                        } else if (tempElement.arrowType === 'double-arrow') {
+                            drawArrowHead(tempElement.start, tempElement.end);
+                            drawArrowHead(tempElement.end, tempElement.start);
+                        }
+
+                        ctx.globalAlpha = 1.0;
+                    } else if (tempElement.type === 'shape') {
+                        ctx.strokeStyle = tempElement.color;
+                        ctx.lineWidth = tempElement.strokeWidth;
+                        ctx.lineCap = 'round';
+                        ctx.lineJoin = 'round';
+                        ctx.globalAlpha = 0.5;
+
+                        if (tempElement.fillShape) {
+                            ctx.fillStyle = tempElement.color;
+                        }
+
+                        const width = tempElement.end.x - tempElement.start.x;
+                        const height = tempElement.end.y - tempElement.start.y;
+
+                        ctx.beginPath();
+                        if (tempElement.shapeType === 'rectangle') {
+                            ctx.rect(tempElement.start.x, tempElement.start.y, width, height);
+                        } else if (tempElement.shapeType === 'circle') {
+                            const centerX = tempElement.start.x + width / 2;
+                            const centerY = tempElement.start.y + height / 2;
+                            const radius = Math.sqrt(width * width + height * height) / 2;
+                            ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+                        } else if (tempElement.shapeType === 'triangle') {
+                            ctx.moveTo(tempElement.start.x + width / 2, tempElement.start.y);
+                            ctx.lineTo(tempElement.end.x, tempElement.end.y);
+                            ctx.lineTo(tempElement.start.x, tempElement.end.y);
+                            ctx.closePath();
+                        }
+
+                        if (tempElement.fillShape) {
+                            ctx.globalAlpha = 0.15;
+                            ctx.fill();
+                            ctx.globalAlpha = 0.5;
+                        }
+                        ctx.stroke();
+                        ctx.globalAlpha = 1.0;
+                    }
+                }
+
+                // Disegna il bordo di selezione
+                if (selectedElement && tool === 'select') {
+                    const element = elements.find(el => el.id === selectedElement.id);
+                    if (element) {
+                        ctx.strokeStyle = '#667eea';
+                        ctx.lineWidth = 2 / zoom;
+                        ctx.setLineDash([5 / zoom, 5 / zoom]);
+
+                        if (element.type === 'text') {
+                            ctx.font = `${element.fontSize}px sans-serif`;
+                            const textWidth = ctx.measureText(element.text).width;
+                            const textHeight = element.fontSize * 1.2;
+                            ctx.strokeRect(
+                                element.x - 5,
+                                element.y - 5,
+                                Math.max(textWidth, element.width) + 10,
+                                Math.max(textHeight, element.height) + 10
+                            );
+                        } else if (element.type === 'image') {
+                            ctx.strokeRect(
+                                element.x - 5,
+                                element.y - 5,
+                                element.width + 10,
+                                element.height + 10
+                            );
+
+                            // Disegna le maniglie di ridimensionamento
+                            ctx.setLineDash([]);
+                            ctx.fillStyle = '#667eea';
+                            const handleSize = 8 / zoom;
+                            const handles = [
+                                { x: element.x, y: element.y }, // nw
+                                { x: element.x + element.width, y: element.y }, // ne
+                                { x: element.x, y: element.y + element.height }, // sw
+                                { x: element.x + element.width, y: element.y + element.height }, // se
+                                { x: element.x + element.width / 2, y: element.y }, // n
+                                { x: element.x + element.width / 2, y: element.y + element.height }, // s
+                                { x: element.x, y: element.y + element.height / 2 }, // w
+                                { x: element.x + element.width, y: element.y + element.height / 2 }, // e
+                            ];
+
+                            handles.forEach(handle => {
+                                ctx.fillRect(
+                                    handle.x - handleSize / 2,
+                                    handle.y - handleSize / 2,
+                                    handleSize,
+                                    handleSize
+                                );
+                                ctx.strokeStyle = 'white';
+                                ctx.lineWidth = 1 / zoom;
+                                ctx.strokeRect(
+                                    handle.x - handleSize / 2,
+                                    handle.y - handleSize / 2,
+                                    handleSize,
+                                    handleSize
+                                );
+                                ctx.strokeStyle = '#667eea';
+                                ctx.lineWidth = 2 / zoom;
+                            });
+                        }
+
+                        ctx.setLineDash([]);
+                    }
+                }
+
+                // Disegna l'area di esportazione A4
+                if (showExportArea) {
+                    // Dimensioni A4 in pixel (basate su 96 DPI)
+                    const a4Portrait = { width: 794, height: 1123 }; // ~210 x 297mm
+                    const a4Width = orientation === 'portrait' ? a4Portrait.width : a4Portrait.height;
+                    const a4Height = orientation === 'portrait' ? a4Portrait.height : a4Portrait.width;
+
+                    // Centra l'area A4
+                    const x = (canvas.width / zoom - a4Width) / 2;
+                    const y = (canvas.height / zoom - a4Height) / 2;
+
+                    // Disegna il rettangolo dell'area A4
+                    ctx.strokeStyle = '#667eea';
+                    ctx.lineWidth = 2 / zoom;
+                    ctx.setLineDash([10 / zoom, 5 / zoom]);
+                    ctx.strokeRect(x, y, a4Width, a4Height);
+                    ctx.setLineDash([]);
+
+                    // Aggiungi un'ombra leggera per evidenziare l'area
+                    ctx.fillStyle = 'rgba(102, 126, 234, 0.05)';
+                    ctx.fillRect(x, y, a4Width, a4Height);
+
+                    // Etichetta orientamento
+                    ctx.fillStyle = '#667eea';
+                    ctx.font = `${14 / zoom}px sans-serif`;
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'top';
+                    const orientText = orientation === 'portrait' ? 'A4 Verticale (210 x 297 mm)' : 'A4 Orizzontale (297 x 210 mm)';
+                    ctx.fillText(orientText, x + 10 / zoom, y + 10 / zoom);
+
+                    // Dimensioni in pixel
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'bottom';
+                    ctx.fillText(`${a4Width} x ${a4Height} px`, x + a4Width - 10 / zoom, y + a4Height - 10 / zoom);
+                }
+
+                ctx.restore();
+            }, [elements, zoom, activeTextArea, selectedElement, tool, tempElement, showExportArea, orientation]);
+
+            // Effetto per aprire il file dialog quando si seleziona lo strumento immagine
+            useEffect(() => {
+                if (tool === 'image' && !pendingImage && fileInputRef.current) {
+                    fileInputRef.current.click();
+                }
+            }, [tool, pendingImage]);
+
+            // Reset dell'immagine pending se si cambia strumento
+            useEffect(() => {
+                if (tool !== 'image' && pendingImage) {
+                    setPendingImage(null);
+                }
+            }, [tool, pendingImage]);
+
+            // Reset della selezione quando si cambia strumento
+            useEffect(() => {
+                if (tool !== 'select') {
+                    setSelectedElement(null);
+                    setIsDragging(false);
+                    setHoveredHandle(null);
+                }
+            }, [tool]);
+
+            // Reset hoveredHandle quando si deseleziona
+            useEffect(() => {
+                if (!selectedElement) {
+                    setHoveredHandle(null);
+                }
+            }, [selectedElement]);
+
+            // Gestione tasto Delete per eliminare elemento selezionato
+            useEffect(() => {
+                const handleKeyDown = (e) => {
+                    if ((e.key === 'Delete' || e.key === 'Backspace') && selectedElement && tool === 'select' && !activeTextArea) {
+                        e.preventDefault();
+                        onElementsChange(prev => prev.filter(el => el.id !== selectedElement.id));
+                        setSelectedElement(null);
+                    }
+                };
+
+                window.addEventListener('keydown', handleKeyDown);
+                return () => window.removeEventListener('keydown', handleKeyDown);
+            }, [selectedElement, tool, activeTextArea, onElementsChange]);
+
+            const handleDoubleClick = (e) => {
+                if (tool !== 'select') return;
+
+                const pos = getCanvasPosition(e);
+                const element = findElementAtPosition(pos);
+
+                if (element && element.type === 'text') {
+                    setActiveTextArea(element);
+                    setSelectedElement(null);
+                }
+            };
+
+            const getCursor = () => {
+                if (activeTextArea) return 'text';
+                if (tool === 'image' && pendingImage) return 'copy';
+
+                // Cursori per il ridimensionamento
+                if (tool === 'select' && hoveredHandle) {
+                    const cursors = {
+                        'nw': 'nw-resize',
+                        'ne': 'ne-resize',
+                        'sw': 'sw-resize',
+                        'se': 'se-resize',
+                        'n': 'n-resize',
+                        's': 's-resize',
+                        'w': 'w-resize',
+                        'e': 'e-resize',
+                    };
+                    return cursors[hoveredHandle] || 'move';
+                }
+
+                if (tool === 'select' && selectedElement) return 'move';
+                switch (tool) {
+                    case 'pen': return 'crosshair';
+                    case 'highlighter': return 'crosshair';
+                    case 'eraser': return 'crosshair';
+                    case 'text': return 'text';
+                    case 'select': return 'default';
+                    case 'image': return 'default';
+                    default: return 'crosshair';
+                }
+            };
+
+            const backgroundStyles = {
+                background: '#FFFFFF',
+                ...(backgroundStyle === 'grid' && {
+                    backgroundImage: `linear-gradient(#e0e0e0 1px, transparent 1px), linear-gradient(90deg, #e0e0e0 1px, transparent 1px)`,
+                    backgroundSize: `${20 * zoom}px ${20 * zoom}px`,
+                }),
+                ...(backgroundStyle === 'lines' && {
+                    backgroundImage: `linear-gradient(#e0e0e0 1px, transparent 1px)`,
+                    backgroundSize: `100% ${20 * zoom}px`,
+                }),
+            };
+
+            return (
+                <div
+                    ref={ref}
+                    style={{ flex: 1, position: 'relative', overflow: 'hidden', cursor: getCursor(), ...backgroundStyles }}
+                    onMouseDown={(e) => handlePointerDown(e)}
+                    onMouseMove={(e) => handlePointerMove(e)}
+                    onMouseUp={handlePointerUp}
+                    onMouseLeave={handlePointerUp}
+                    onDoubleClick={handleDoubleClick}
+                    onTouchStart={(e) => handlePointerDown(e)}
+                    onTouchMove={(e) => handlePointerMove(e)}
+                    onTouchEnd={handlePointerUp}
+                >
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={handleImageUpload}
+                    />
+                    <canvas
+                        ref={canvasRef}
+                        style={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            pointerEvents: activeTextArea ? 'none' : 'auto'
+                        }}
+                    />
+                    {pendingImage && (
+                        <div style={{
+                            position: 'absolute',
+                            top: '20px',
+                            left: '50%',
+                            transform: 'translateX(-50%)',
+                            background: 'rgba(102,126,234,0.95)',
+                            color: 'white',
+                            padding: '12px 24px',
+                            borderRadius: '12px',
+                            fontSize: '14px',
+                            fontWeight: '600',
+                            boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
+                            zIndex: 1000,
+                            animation: 'pulse 2s ease-in-out infinite',
+                            backdropFilter: 'blur(10px)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '12px',
+                        }}>
+                            Clicca sulla lavagna per posizionare l'immagine
+                            <button
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setPendingImage(null);
+                                    setTimeout(() => fileInputRef.current?.click(), 10);
+                                }}
+                                style={{
+                                    background: 'white',
+                                    color: '#667eea',
+                                    border: 'none',
+                                    padding: '6px 12px',
+                                    borderRadius: '6px',
+                                    fontSize: '12px',
+                                    cursor: 'pointer',
+                                    fontWeight: '600',
+                                    transition: 'all 0.2s ease',
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
+                                onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                            >
+                                Cambia immagine
+                            </button>
+                        </div>
+                    )}
+                    {selectedElement && tool === 'select' && !activeTextArea && (
+                        <div style={{
+                            position: 'absolute',
+                            top: '20px',
+                            right: '20px',
+                            background: 'rgba(255,255,255,0.95)',
+                            padding: '12px 16px',
+                            borderRadius: '12px',
+                            boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
+                            zIndex: 1000,
+                            backdropFilter: 'blur(10px)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '12px',
+                            border: '2px solid #667eea',
+                        }}>
+                            <span style={{ fontSize: '13px', fontWeight: '600', color: '#667eea' }}>
+                                {selectedElement.type === 'text' ? '📝 Testo' : '🖼️ Immagine'} selezionato
+                            </span>
+                            {selectedElement.type === 'text' && (
+                                <button
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setActiveTextArea(selectedElement);
+                                        setSelectedElement(null);
+                                    }}
+                                    style={{
+                                        background: '#667eea',
+                                        color: 'white',
+                                        border: 'none',
+                                        padding: '6px 12px',
+                                        borderRadius: '6px',
+                                        fontSize: '12px',
+                                        cursor: 'pointer',
+                                        fontWeight: '600',
+                                        transition: 'all 0.2s ease',
+                                    }}
+                                    onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
+                                    onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                                >
+                                    Modifica
+                                </button>
+                            )}
+                            <button
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onElementsChange(prev => prev.filter(el => el.id !== selectedElement.id));
+                                    setSelectedElement(null);
+                                }}
+                                style={{
+                                    background: '#e53e3e',
+                                    color: 'white',
+                                    border: 'none',
+                                    padding: '6px 12px',
+                                    borderRadius: '6px',
+                                    fontSize: '12px',
+                                    cursor: 'pointer',
+                                    fontWeight: '600',
+                                    transition: 'all 0.2s ease',
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
+                                onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                            >
+                                Elimina
+                            </button>
+                            <span style={{ fontSize: '11px', color: '#a0aec0', marginLeft: '4px' }}>
+                                (o premi Canc)
+                            </span>
+                        </div>
+                    )}
+                    {activeTextArea && (
+                        <textarea
+                            autoFocus
+                            placeholder="Scrivi qui..."
+                            style={{
+                                position: 'absolute',
+                                left: activeTextArea.x * zoom,
+                                top: activeTextArea.y * zoom,
+                                width: activeTextArea.width * zoom,
+                                height: activeTextArea.height * zoom,
+                                border: '2px solid #667eea',
+                                background: 'rgba(255,255,255,0.95)',
+                                resize: 'both',
+                                fontSize: `${activeTextArea.fontSize * zoom}px`,
+                                lineHeight: '1.2',
+                                color: activeTextArea.color,
+                                transformOrigin: 'top left',
+                                fontFamily: 'sans-serif',
+                                borderRadius: '8px',
+                                padding: '8px',
+                                outline: 'none',
+                                boxShadow: '0 4px 12px rgba(102,126,234,0.3)',
+                                animation: 'fadeIn 0.2s ease',
+                                zIndex: 1000,
+                            }}
+                            defaultValue={activeTextArea.text}
+                            onBlur={(e) => handleTextAreaBlur(activeTextArea.id, e.target.value)}
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onMouseMove={(e) => e.stopPropagation()}
+                            onMouseUp={(e) => e.stopPropagation()}
+                        />
+                    )}
+                </div>
+            );
+        });
+
+        Board.displayName = 'Board';
+
+        // ============= COMPONENTS - BoardGallery =============
+        const cardStyle = {
+            base: {
+                border: '1px solid rgba(255,255,255,0.2)',
+                borderRadius: '16px',
+                overflow: 'hidden',
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                boxShadow: '0 8px 32px rgba(0,0,0,0.1)',
+                transition: 'all 0.3s ease',
+                background: 'rgba(255,255,255,0.95)',
+                backdropFilter: 'blur(10px)',
+            },
+            hover: {
+                transform: 'translateY(-8px)',
+                boxShadow: '0 16px 48px rgba(102,126,234,0.3)',
+                borderColor: '#667eea',
+            },
+            new: {
+                border: '3px dashed rgba(255,255,255,0.4)',
+                borderRadius: '16px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '5rem',
+                color: 'rgba(255,255,255,0.6)',
+                transition: 'all 0.3s ease',
+                minHeight: '250px',
+                background: 'rgba(255,255,255,0.1)',
+                backdropFilter: 'blur(10px)',
+            },
+            newHover: {
+                borderColor: 'white',
+                color: 'white',
+                transform: 'translateY(-8px) scale(1.02)',
+                boxShadow: '0 16px 48px rgba(255,255,255,0.2)',
+            },
+            previewImg: {
+                width: '100%',
+                height: '180px',
+                objectFit: 'cover',
+                backgroundColor: '#f7fafc',
+            },
+            folderIcon: {
+                width: '100%',
+                height: '180px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'linear-gradient(135deg, #ffeaa7 0%, #fdcb6e 100%)',
+            },
+            actionButton: {
+                padding: '6px 12px',
+                border: '1px solid transparent',
+                background: 'rgba(102,126,234,0.1)',
+                color: '#667eea',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                fontSize: '0.75rem',
+                fontWeight: '600',
+                transition: 'all 0.2s ease',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+            }
+        };
+
+        const NewBoardCard = ({ onClick }) => {
+            const [isHovered, setIsHovered] = useState(false);
+            const style = {
+                ...cardStyle.new,
+                ...(isHovered ? cardStyle.newHover : {})
+            };
+            return (
+                <div
+                    style={style}
+                    onClick={onClick}
+                    title="Crea nuova lavagna"
+                    onMouseEnter={() => setIsHovered(true)}
+                    onMouseLeave={() => setIsHovered(false)}
+                >
+                    <Icons.Plus />
+                </div>
+            );
+        };
+
+        const FolderCard = ({ folder, onOpen, onRename, onDelete, onDrop }) => {
+            const [isHovered, setIsHovered] = useState(false);
+            const [isDragOver, setIsDragOver] = useState(false);
+            const style = {
+                ...cardStyle.base,
+                ...(isHovered ? cardStyle.hover : {}),
+                ...(isDragOver ? { borderColor: '#667eea', borderWidth: '3px', background: 'rgba(102,126,234,0.1)' } : {})
+            };
+            return (
+                <div
+                    style={style}
+                    onClick={onOpen}
+                    onMouseEnter={() => setIsHovered(true)}
+                    onMouseLeave={() => setIsHovered(false)}
+                    onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsDragOver(true);
+                    }}
+                    onDragLeave={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsDragOver(false);
+                    }}
+                    onDrop={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsDragOver(false);
+                        const boardId = e.dataTransfer.getData('boardId');
+                        if (boardId && onDrop) {
+                            onDrop(boardId, folder.id);
+                        }
+                    }}
+                >
+                    <div style={cardStyle.folderIcon}>
+                        <Icons.Folder />
+                        <svg width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.5">
+                            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                        </svg>
+                    </div>
+                    <CardInfo name={folder.name} date={folder.createdAt} onRename={onRename} onDelete={onDelete} />
+                </div>
+            );
+        };
+
+        const BoardCard = ({ board, onOpen, onRename, onDelete }) => {
+            const [isHovered, setIsHovered] = useState(false);
+            const style = {
+                ...cardStyle.base,
+                ...(isHovered ? cardStyle.hover : {})
+            };
+            return (
+                <div
+                    style={style}
+                    onClick={() => onOpen(board)}
+                    onMouseEnter={() => setIsHovered(true)}
+                    onMouseLeave={() => setIsHovered(false)}
+                    draggable={true}
+                    onDragStart={(e) => {
+                        e.stopPropagation();
+                        e.dataTransfer.setData('boardId', board.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                    }}
+                >
+                    <img src={board.preview || 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='} alt={board.name} style={cardStyle.previewImg} />
+                    <CardInfo name={board.name} date={board.updatedAt} onRename={onRename} onDelete={onDelete} />
+                </div>
+            );
+        };
+
+        const CardInfo = ({ name, date, onRename, onDelete }) => (
+            <div style={{ padding: '1.25rem', flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '12px' }}>
+                <div>
+                    <h4 style={{ color: '#2d3748', fontSize: '1rem', fontWeight: '700', marginBottom: '4px' }}>{name}</h4>
+                    <p style={{ fontSize: '0.8rem', color: '#a0aec0' }}>{new Date(date).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                </div>
+                <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                    <button
+                        onClick={onRename}
+                        style={cardStyle.actionButton}
+                        onMouseEnter={(e) => {
+                            e.currentTarget.style.background = '#667eea';
+                            e.currentTarget.style.color = 'white';
+                            e.currentTarget.style.transform = 'scale(1.05)';
+                        }}
+                        onMouseLeave={(e) => {
+                            e.currentTarget.style.background = 'rgba(102,126,234,0.1)';
+                            e.currentTarget.style.color = '#667eea';
+                            e.currentTarget.style.transform = 'scale(1)';
+                        }}
+                    >
+                        <Icons.Edit /> Rinomina
+                    </button>
+                    <button
+                        onClick={onDelete}
+                        style={{...cardStyle.actionButton, color: '#e53e3e', background: 'rgba(229,62,62,0.1)'}}
+                        onMouseEnter={(e) => {
+                            e.currentTarget.style.background = '#e53e3e';
+                            e.currentTarget.style.color = 'white';
+                            e.currentTarget.style.transform = 'scale(1.05)';
+                        }}
+                        onMouseLeave={(e) => {
+                            e.currentTarget.style.background = 'rgba(229,62,62,0.1)';
+                            e.currentTarget.style.color = '#e53e3e';
+                            e.currentTarget.style.transform = 'scale(1)';
+                        }}
+                    >
+                        <Icons.Delete /> Elimina
+                    </button>
+                </div>
+            </div>
+        );
+
+        const BoardGallery = ({
+            onOpenBoard, onCreateNewBoard, onCreateFolder, onRenameFolder, onDeleteFolder, onMoveBoardToFolder
+        }) => {
+            const [boards, setBoards] = useState([]);
+            const [folders, setFolders] = useState([]);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [currentFolderId, setCurrentFolderId] = useState(undefined);
+
+            const loadData = async () => {
+                const [savedBoards, savedFolders] = await Promise.all([getAllBoards(), getAllFolders()]);
+                setBoards(savedBoards.sort((a, b) => b.updatedAt - a.updatedAt));
+                setFolders(savedFolders.sort((a,b) => a.name.localeCompare(b.name)));
+            };
+
+            useEffect(() => {
+                loadData();
+            }, []);
+
+            const handleCreateFolder = async () => {
+                const folderName = prompt('Nome della nuova cartella:');
+                if (folderName) {
+                    await onCreateFolder(folderName);
+                    loadData();
+                }
+            };
+
+            const handleRename = async (e, item, type) => {
+                e.stopPropagation();
+                const newName = prompt(`Rinomina ${type === 'board' ? 'lavagna' : 'cartella'}:`, item.name);
+                if (newName && newName !== item.name) {
+                    if (type === 'board') {
+                        const updatedBoard = {...item, name: newName};
+                        await saveBoard(updatedBoard);
+                    } else {
+                        await onRenameFolder(item.id, newName);
+                    }
+                    loadData();
+                }
+            };
+
+            const handleDelete = async (e, item, type) => {
+                e.stopPropagation();
+                const confirmMessage = type === 'board'
+                    ? 'Sei sicuro di voler eliminare questa lavagna?'
+                    : 'Sei sicuro di voler eliminare questa cartella? Le lavagne al suo interno non verranno eliminate.';
+                if (window.confirm(confirmMessage)) {
+                    if (type === 'board') {
+                        await deleteBoard(item.id);
+                    } else {
+                        await onDeleteFolder(item.id);
+                    }
+                    loadData();
+                }
+            };
+
+            const handleBoardDrop = async (boardId, folderId) => {
+                try {
+                    await onMoveBoardToFolder(boardId, folderId);
+                    loadData();
+                    alert('✅ Lavagna spostata nella cartella con successo!');
+                } catch (error) {
+                    console.error('Errore durante lo spostamento della lavagna:', error);
+                    alert('❌ Errore durante lo spostamento della lavagna');
+                }
+            };
+
+            const filteredItems = useMemo(() => {
+                const allItems = [...folders, ...boards];
+                return allItems.filter(item => {
+                    const nameMatch = item.name.toLowerCase().includes(searchTerm.toLowerCase());
+                    const folderMatch = 'folderId' in item ? item.folderId === currentFolderId : currentFolderId === undefined;
+                    return nameMatch && folderMatch;
+                });
+            }, [boards, folders, searchTerm, currentFolderId]);
+
+            const currentFolderName = useMemo(() => {
+                if (!currentFolderId) return 'Tutte le Lavagne';
+                return folders.find(f => f.id === currentFolderId)?.name || 'Cartella';
+            }, [currentFolderId, folders]);
+
+            const headerStyle = {
+                maxWidth: '1400px',
+                margin: '0 auto',
+                padding: '2.5rem 2rem',
+            };
+
+            const titleStyle = {
+                color: 'white',
+                fontSize: '2.5rem',
+                fontWeight: '800',
+                textShadow: '0 4px 12px rgba(0,0,0,0.2)',
+                marginBottom: '2rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '16px',
+            };
+
+            const controlsStyle = {
+                display: 'flex',
+                gap: '12px',
+                flexWrap: 'wrap',
+                marginBottom: '2rem',
+            };
+
+            const searchInputStyle = {
+                padding: '12px 16px',
+                border: '2px solid rgba(255,255,255,0.3)',
+                borderRadius: '12px',
+                background: 'rgba(255,255,255,0.95)',
+                fontSize: '15px',
+                minWidth: '300px',
+                outline: 'none',
+                transition: 'all 0.3s ease',
+            };
+
+            const buttonStyle = {
+                padding: '12px 20px',
+                border: '2px solid white',
+                borderRadius: '12px',
+                background: 'rgba(255,255,255,0.2)',
+                color: 'white',
+                fontSize: '15px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                transition: 'all 0.3s ease',
+                backdropFilter: 'blur(10px)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+            };
+
+            return (
+                <div style={{ minHeight: '100vh', paddingBottom: '3rem' }}>
+                    <div style={headerStyle}>
+                        {currentFolderId && (
+                            <button
+                                onClick={() => setCurrentFolderId(undefined)}
+                                style={{...buttonStyle, marginBottom: '1rem'}}
+                                onMouseEnter={(e) => {
+                                    e.currentTarget.style.background = 'white';
+                                    e.currentTarget.style.color = '#667eea';
+                                    e.currentTarget.style.transform = 'translateX(-4px)';
+                                }}
+                                onMouseLeave={(e) => {
+                                    e.currentTarget.style.background = 'rgba(255,255,255,0.2)';
+                                    e.currentTarget.style.color = 'white';
+                                    e.currentTarget.style.transform = 'translateX(0)';
+                                }}
+                            >
+                                <Icons.Back /> Indietro
+                            </button>
+                        )}
+
+                        <h1 style={titleStyle}>
+                            <Icons.Gallery /> {currentFolderName}
+                        </h1>
+
+                        <div style={controlsStyle}>
+                            <div style={{ position: 'relative', flex: 1, maxWidth: '400px' }}>
+                                <input
+                                    type="search"
+                                    placeholder="Cerca lavagne e cartelle..."
+                                    value={searchTerm}
+                                    onChange={e => setSearchTerm(e.target.value)}
+                                    style={searchInputStyle}
+                                    onFocus={(e) => e.currentTarget.style.borderColor = 'white'}
+                                    onBlur={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.3)'}
+                                />
+                            </div>
+                            <button
+                                onClick={handleCreateFolder}
+                                style={buttonStyle}
+                                onMouseEnter={(e) => {
+                                    e.currentTarget.style.background = 'white';
+                                    e.currentTarget.style.color = '#667eea';
+                                    e.currentTarget.style.transform = 'scale(1.05)';
+                                }}
+                                onMouseLeave={(e) => {
+                                    e.currentTarget.style.background = 'rgba(255,255,255,0.2)';
+                                    e.currentTarget.style.color = 'white';
+                                    e.currentTarget.style.transform = 'scale(1)';
+                                }}
+                            >
+                                <Icons.Folder /> Nuova Cartella
+                            </button>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '2rem' }}>
+                            {currentFolderId === undefined && (
+                                <NewBoardCard onClick={onCreateNewBoard} />
+                            )}
+
+                            {filteredItems.map(item => 'updatedAt' in item ? (
+                                <BoardCard key={item.id} board={item} onOpen={onOpenBoard} onRename={(e) => handleRename(e, item, 'board')} onDelete={(e) => handleDelete(e, item, 'board')} />
+                            ) : (
+                                <FolderCard key={item.id} folder={item} onOpen={() => setCurrentFolderId(item.id)} onRename={(e) => handleRename(e, item, 'folder')} onDelete={(e) => handleDelete(e, item, 'folder')} onDrop={handleBoardDrop} />
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // ============= MAIN APP =============
+        const App = () => {
+            const [view, setView] = useState('gallery');
+            const [currentBoard, setCurrentBoard] = useState(null);
+            const [elements, setElements] = useState([]);
+            const [boardName, setBoardName] = useState('Lavagna senza titolo');
+            const [tool, setTool] = useState('pen');
+            const [color, setColor] = useState('#000000');
+            const [strokeWidth, setStrokeWidth] = useState(5);
+            const [backgroundStyle, setBackgroundStyle] = useState('none');
+            const [zoom, setZoom] = useState(1);
+            const [arrowType, setArrowType] = useState('arrow');
+            const [shapeType, setShapeType] = useState('rectangle');
+            const [fillShape, setFillShape] = useState(false);
+            const [showExportArea, setShowExportArea] = useState(false);
+            const [orientation, setOrientation] = useState('portrait');
+
+            // History management
+            const [history, setHistory] = useState([[]]);
+            const [historyIndex, setHistoryIndex] = useState(0);
+
+            const boardRef = useRef(null);
+            const isUndoRedoAction = useRef(false);
+
+            // Aggiungi allo storico
+            const addToHistory = useCallback((newElements) => {
+                if (isUndoRedoAction.current) {
+                    isUndoRedoAction.current = false;
+                    return;
+                }
+                setHistory(prev => {
+                    const newHistory = prev.slice(0, historyIndex + 1);
+                    newHistory.push(JSON.parse(JSON.stringify(newElements)));
+                    return newHistory.slice(-50); // Mantieni solo gli ultimi 50 stati
+                });
+                setHistoryIndex(prev => Math.min(prev + 1, 49));
+            }, [historyIndex]);
+
+            // Effetto per tracciare i cambiamenti degli elementi
+            useEffect(() => {
+                if (elements.length > 0 || history[historyIndex]?.length > 0) {
+                    addToHistory(elements);
+                }
+            }, [elements]);
+
+            const handleUndo = useCallback(() => {
+                if (historyIndex > 0) {
+                    isUndoRedoAction.current = true;
+                    const newIndex = historyIndex - 1;
+                    setHistoryIndex(newIndex);
+                    setElements(JSON.parse(JSON.stringify(history[newIndex])));
+                }
+            }, [historyIndex, history]);
+
+            const handleRedo = useCallback(() => {
+                if (historyIndex < history.length - 1) {
+                    isUndoRedoAction.current = true;
+                    const newIndex = historyIndex + 1;
+                    setHistoryIndex(newIndex);
+                    setElements(JSON.parse(JSON.stringify(history[newIndex])));
+                }
+            }, [historyIndex, history]);
+
+            // Scorciatoie da tastiera
+            useEffect(() => {
+                const handleKeyDown = (e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleUndo();
+                    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+                        e.preventDefault();
+                        handleRedo();
+                    }
+                };
+
+                window.addEventListener('keydown', handleKeyDown);
+                return () => window.removeEventListener('keydown', handleKeyDown);
+            }, [handleUndo, handleRedo]);
+
+            const handleClear = () => {
+                if (window.confirm('Sei sicuro di voler pulire la lavagna? L\'azione non è reversibile.')) {
+                    setElements([]);
+                }
+            };
+
+            const handleZoomIn = () => setZoom(prev => Math.min(prev + 0.1, 3));
+            const handleZoomOut = () => setZoom(prev => Math.max(prev - 0.1, 0.1));
+
+            const handleSaveBoard = async () => {
+                if (!boardRef.current) return;
+
+                const originalZoom = zoom;
+                setZoom(1);
+                await new Promise(resolve => setTimeout(resolve, 100));
+
+                const canvas = await html2canvas(boardRef.current, { backgroundColor: '#ffffff' });
+                const preview = canvas.toDataURL('image/png');
+
+                setZoom(originalZoom);
+
+                const now = Date.now();
+                const boardToSave = {
+                    id: currentBoard?.id || generateUUID(),
+                    name: boardName,
+                    elements,
+                    createdAt: currentBoard?.createdAt || now,
+                    updatedAt: now,
+                    preview,
+                    folderId: currentBoard?.folderId,
+                };
+
+                await saveBoard(boardToSave);
+                setCurrentBoard(boardToSave);
+                alert('✅ Lavagna salvata con successo!');
+            };
+
+            const handleExportPDF = async () => {
+                if (!boardRef.current) return;
+                const originalZoom = zoom;
+                setZoom(1);
+                await new Promise(resolve => setTimeout(resolve, 100));
+
+                const canvas = await html2canvas(boardRef.current, { scale: 2, backgroundColor: '#ffffff' });
+
+                setZoom(originalZoom);
+
+                const imgData = canvas.toDataURL('image/png');
+                const { jsPDF } = window.jspdf;
+
+                // Dimensioni A4 in mm
+                const a4Width = 210;
+                const a4Height = 297;
+                const margin = 15; // Margine di 15mm su tutti i lati
+
+                // Determina l'orientamento in base alle proporzioni del canvas
+                const canvasRatio = canvas.width / canvas.height;
+                const a4Ratio = a4Width / a4Height;
+                const orientation = canvasRatio > 1 ? 'landscape' : 'portrait';
+
+                const pdf = new jsPDF({
+                    orientation: orientation,
+                    unit: 'mm',
+                    format: 'a4'
+                });
+
+                // Calcola le dimensioni disponibili considerando i margini
+                const pageWidth = orientation === 'landscape' ? a4Height : a4Width;
+                const pageHeight = orientation === 'landscape' ? a4Width : a4Height;
+                const maxWidth = pageWidth - (margin * 2);
+                const maxHeight = pageHeight - (margin * 2);
+
+                // Converti pixel in mm (1 pixel = 0.264583 mm a 96 DPI)
+                const imgWidthMM = canvas.width * 0.264583;
+                const imgHeightMM = canvas.height * 0.264583;
+
+                // Calcola il fattore di scala per adattare l'immagine mantenendo le proporzioni
+                const scaleX = maxWidth / imgWidthMM;
+                const scaleY = maxHeight / imgHeightMM;
+                const scale = Math.min(scaleX, scaleY, 1); // Non ingrandire se l'immagine è più piccola
+
+                const finalWidth = imgWidthMM * scale;
+                const finalHeight = imgHeightMM * scale;
+
+                // Centra l'immagine sulla pagina
+                const x = margin + (maxWidth - finalWidth) / 2;
+                const y = margin + (maxHeight - finalHeight) / 2;
+
+                pdf.addImage(imgData, 'PNG', x, y, finalWidth, finalHeight);
+                pdf.save(`${boardName}.pdf`);
+            };
+
+            const handleExportWord = async () => {
+                if (!boardRef.current) return;
+                const originalZoom = zoom;
+                setZoom(1);
+                await new Promise(resolve => setTimeout(resolve, 100));
+
+                const canvas = await html2canvas(boardRef.current, { scale: 2, backgroundColor: '#ffffff' });
+
+                setZoom(originalZoom);
+
+                const imgData = canvas.toDataURL('image/png');
+
+                // Calcola le dimensioni per adattare al formato A4
+                // A4 con margini: 21cm - 4cm margini = 17cm disponibili
+                const a4WidthPx = 794; // ~21cm a 96 DPI con margini
+                const a4HeightPx = 1123; // ~29.7cm a 96 DPI con margini
+                const availableWidth = 650; // ~17cm considerando margini
+                const availableHeight = 900; // ~23.7cm considerando margini
+
+                const canvasRatio = canvas.width / canvas.height;
+                let imgWidth, imgHeight;
+
+                if (canvasRatio > (availableWidth / availableHeight)) {
+                    // L'immagine è più larga, limita per larghezza
+                    imgWidth = availableWidth;
+                    imgHeight = availableWidth / canvasRatio;
+                } else {
+                    // L'immagine è più alta, limita per altezza
+                    imgHeight = availableHeight;
+                    imgWidth = availableHeight * canvasRatio;
+                }
+
+                // Crea un documento HTML formattato per Word con dimensioni A4
+                const htmlContent = `
+                    <!DOCTYPE html>
+                    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+                    <head>
+                        <meta charset="UTF-8">
+                        <title>${boardName}</title>
+                        <xml>
+                            <w:WordDocument>
+                                <w:View>Print</w:View>
+                                <w:Zoom>100</w:Zoom>
+                            </w:WordDocument>
+                        </xml>
+                        <style>
+                            @page {
+                                size: A4 portrait;
+                                margin: 2cm;
+                            }
+                            @page Section1 {
+                                size: A4 portrait;
+                                margin: 2cm;
+                                mso-page-orientation: portrait;
+                            }
+                            body {
+                                margin: 0;
+                                padding: 0;
+                                font-family: Arial, sans-serif;
+                                font-size: 12pt;
+                            }
+                            div.Section1 {
+                                page: Section1;
+                            }
+                            .container {
+                                width: 100%;
+                                max-width: 17cm;
+                                margin: 0 auto;
+                                text-align: center;
+                                page-break-inside: avoid;
+                            }
+                            img {
+                                max-width: 100%;
+                                max-height: 23.7cm;
+                                width: ${imgWidth}px;
+                                height: ${imgHeight}px;
+                                display: block;
+                                margin: 1cm auto;
+                                object-fit: contain;
+                            }
+                            h1 {
+                                font-size: 18pt;
+                                font-weight: bold;
+                                margin: 0 0 1cm 0;
+                                color: #333;
+                                text-align: center;
+                            }
+                        </style>
+                    </head>
+                    <body>
+                        <div class="Section1">
+                            <div class="container">
+                                <h1>${boardName}</h1>
+                                <img src="${imgData}" alt="${boardName}" />
+                            </div>
+                        </div>
+                    </body>
+                    </html>
+                `;
+
+                // Crea un blob e scarica il file
+                const blob = new Blob(['\ufeff', htmlContent], { type: 'application/msword' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `${boardName}.doc`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+            };
+
+            const handleExportJPG = async () => {
+                if (!boardRef.current) return;
+                const originalZoom = zoom;
+                setZoom(1);
+                await new Promise(resolve => setTimeout(resolve, 100));
+
+                const canvas = await html2canvas(boardRef.current, { scale: 2, backgroundColor: '#ffffff' });
+
+                setZoom(originalZoom);
+
+                // Dimensioni A4 in pixel a 300 DPI (qualità stampa)
+                const a4Width = 2480; // 210mm a 300 DPI
+                const a4Height = 3508; // 297mm a 300 DPI
+                const margin = 177; // 15mm margine a 300 DPI
+
+                // Determina l'orientamento in base alle proporzioni del canvas
+                const canvasRatio = canvas.width / canvas.height;
+                const orientation = canvasRatio > 1 ? 'landscape' : 'portrait';
+
+                // Calcola le dimensioni disponibili considerando i margini
+                const pageWidth = orientation === 'landscape' ? a4Height : a4Width;
+                const pageHeight = orientation === 'landscape' ? a4Width : a4Height;
+                const maxWidth = pageWidth - (margin * 2);
+                const maxHeight = pageHeight - (margin * 2);
+
+                // Crea un nuovo canvas per l'output A4
+                const outputCanvas = document.createElement('canvas');
+                outputCanvas.width = pageWidth;
+                outputCanvas.height = pageHeight;
+                const ctx = outputCanvas.getContext('2d');
+
+                // Riempi lo sfondo bianco
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, pageWidth, pageHeight);
+
+                // Calcola il fattore di scala per adattare l'immagine mantenendo le proporzioni
+                const scaleX = maxWidth / canvas.width;
+                const scaleY = maxHeight / canvas.height;
+                const scale = Math.min(scaleX, scaleY, 1); // Non ingrandire se l'immagine è più piccola
+
+                const finalWidth = canvas.width * scale;
+                const finalHeight = canvas.height * scale;
+
+                // Centra l'immagine sulla pagina
+                const x = margin + (maxWidth - finalWidth) / 2;
+                const y = margin + (maxHeight - finalHeight) / 2;
+
+                // Disegna l'immagine centrata
+                ctx.drawImage(canvas, x, y, finalWidth, finalHeight);
+
+                // Esporta come JPG
+                const jpgData = outputCanvas.toDataURL('image/jpeg', 0.95); // Qualità 95%
+                const link = document.createElement('a');
+                link.href = jpgData;
+                link.download = `${boardName}.jpg`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            };
+
+            const handleOpenBoard = (board) => {
+                setCurrentBoard(board);
+                setElements(board.elements);
+                setBoardName(board.name);
+                setTool('pen');
+                setColor('#000000');
+                setStrokeWidth(5);
+                setBackgroundStyle('none');
+                setZoom(1);
+                setHistory([board.elements || []]);
+                setHistoryIndex(0);
+                setView('board');
+            };
+
+            const handleCreateNewBoard = () => {
+                setCurrentBoard(null);
+                setElements([]);
+                setBoardName('Lavagna senza titolo');
+                setTool('pen');
+                setColor('#000000');
+                setStrokeWidth(5);
+                setBackgroundStyle('none');
+                setZoom(1);
+                setHistory([[]]);
+                setHistoryIndex(0);
+                setView('board');
+            };
+
+            const handleOpenGallery = () => {
+                setView('gallery');
+            };
+
+            const handleCreateFolder = async (folderName) => {
+                const newFolder = {
+                    id: generateUUID(),
+                    name: folderName,
+                    createdAt: Date.now(),
+                };
+                await saveFolder(newFolder);
+            };
+
+            if (view === 'gallery') {
+                return <BoardGallery
+                            onOpenBoard={handleOpenBoard}
+                            onCreateNewBoard={handleCreateNewBoard}
+                            onCreateFolder={handleCreateFolder}
+                            onRenameFolder={renameFolder}
+                            onDeleteFolder={deleteFolder}
+                            onMoveBoardToFolder={assignBoardToFolder}
+                        />;
+            }
+
+            return (
+                <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw', backgroundColor: '#f5f7fa' }}>
+                    <Toolbar
+                        tool={tool}
+                        onToolChange={setTool}
+                        color={color}
+                        onColorChange={setColor}
+                        strokeWidth={strokeWidth}
+                        onStrokeWidthChange={setStrokeWidth}
+                        backgroundStyle={backgroundStyle}
+                        onBackgroundStyleChange={setBackgroundStyle}
+                        onClear={handleClear}
+                        onZoomIn={handleZoomIn}
+                        onZoomOut={handleZoomOut}
+                        zoom={zoom}
+                        onSave={handleSaveBoard}
+                        onExportPDF={handleExportPDF}
+                        onExportWord={handleExportWord}
+                        onExportJPG={handleExportJPG}
+                        onOpenGallery={handleOpenGallery}
+                        boardName={boardName}
+                        onBoardNameChange={setBoardName}
+                        onUndo={handleUndo}
+                        onRedo={handleRedo}
+                        canUndo={historyIndex > 0}
+                        canRedo={historyIndex < history.length - 1}
+                        arrowType={arrowType}
+                        onArrowTypeChange={setArrowType}
+                        shapeType={shapeType}
+                        onShapeTypeChange={setShapeType}
+                        fillShape={fillShape}
+                        onFillShapeChange={setFillShape}
+                        showExportArea={showExportArea}
+                        onShowExportAreaChange={setShowExportArea}
+                        orientation={orientation}
+                        onOrientationChange={setOrientation}
+                    />
+                    <Board
+                        ref={boardRef}
+                        tool={tool}
+                        color={color}
+                        strokeWidth={strokeWidth}
+                        elements={elements}
+                        onElementsChange={setElements}
+                        backgroundStyle={backgroundStyle}
+                        zoom={zoom}
+                        arrowType={arrowType}
+                        shapeType={shapeType}
+                        fillShape={fillShape}
+                        showExportArea={showExportArea}
+                        orientation={orientation}
+                    />
+                </div>
+            );
+        };
+
+        // ============= RENDER =============
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
